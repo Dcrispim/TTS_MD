@@ -58,7 +58,7 @@ voices:
 #     card_width: 360         # largura dos cards, em unidades do mundo (1 = 1 px no zoom 1x)
 #     palette: light          # light | dark | {bg, surface, area, border, text, muted, accent,
 #                             #   chip_bg, edge, tones: {neutral|info|success|warning|danger: {fg, bg}}}
-#     motion_fps: 30          # quadros por segundo durante os movimentos da camera
+#     motion_fps: 60          # quadros por segundo durante os movimentos da camera
 #     travel_min: 0.6         # duracao minima/maxima da viagem (s), escolhida pela distancia
 #     travel_max: 2.0
 #     travel_squeeze: 0.3     # sem tempo, comprime ate isto; abaixo, corta seco (com aviso)

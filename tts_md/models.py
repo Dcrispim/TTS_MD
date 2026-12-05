@@ -260,7 +260,7 @@ class CaptionsConfig:
 class CanvasConfig:
     card_width: float = 360.0
     palette: Any = "light"  # light | dark | {bg, surface, ..., tones: {...}}
-    motion_fps: float = 30.0
+    motion_fps: float = 60.0
     travel_min: float = 0.6
     travel_max: float = 2.0
     travel_squeeze: float = 0.3

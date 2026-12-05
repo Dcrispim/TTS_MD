@@ -501,7 +501,7 @@ video:
   canvas:
     card_width: 360
     palette: light        # light | dark | mapa com as cores (veja config.example.yaml)
-    motion_fps: 30
+    motion_fps: 60
     travel_min: 0.6
     travel_max: 2.0
     travel_squeeze: 0.3

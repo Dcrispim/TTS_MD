@@ -113,7 +113,7 @@ Slots internos fixos; largura fixa (`video.canvas.card_width`), altura cresce co
 - Descarte: um elemento entra no quadro se o **bbox inteiro** intersecta o `viewBox × 1,1`
   (nada some pela metade nem "popa").
 - Pool de processos só para quadros de transição; trechos parados continuam um quadro só
-  (VFR, como hoje). Transição a 30 fps (`video.canvas.motion_fps`).
+  (VFR, como hoje). Transição a 60 fps (`video.canvas.motion_fps`; medido: +~30 ms por quadro extra, só nos trechos em movimento).
 - Layout: **Graphviz `dot -Tjson`** (clusters nativos, curvas das arestas). Só posiciona; o
   desenho é nosso. Tamanho dos cards medido antes e passado como fixo.
 - Prévia: `tts-md doc.md --canvas-preview` → `output/<nome>.canvas.png`, sem áudio. Mostra o
