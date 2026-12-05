@@ -17,9 +17,15 @@ TAG_START_RE = re.compile(r"!(\[\[|\{)")
 WORD_CHAR_RE = re.compile(r"\w")
 PUNCT_CHARS = frozenset(",.;:!?)")
 DURATION_RE = re.compile(r"^(\d+(?:\.\d+)?)(ms|s)$")
+TRAVEL_RE = re.compile(r"^~(\d+(?:\.\d+)?)(ms|s)?$")
+ZOOM_RE = re.compile(r"^x(\d+(?:\.\d+)?)$")
+COORD_RE = re.compile(
+    r"^(?P<x>\d+(?:\.\d+)?)(?P<x_pct>%)?\s*,\s*(?P<y>\d+(?:\.\d+)?)(?P<y_pct>%)?$"
+)
+TARGET_RE = re.compile(r"^[\w.\-]+(?:/[\w.\-]+)*$")
 LINE_RE = re.compile(r"^L(\d+)(?:-(\d+))?$")
 POINT_RE = re.compile(
-    r"^(?:(?P<ref>[^@]+)@)?"
+    r"^(?:(?P<ref>[^@:]+)[@:])?"
     r"(?P<x>\d+(?:\.\d+)?)(?P<x_pct>%)?\s*,\s*"
     r"(?P<y>\d+(?:\.\d+)?)(?P<y_pct>%)?$"
 )
@@ -36,6 +42,39 @@ class Cue:
 class ImageCue(Cue):
     ref: str
     duration: float | None = None
+    travel: float | None = None
+
+
+@dataclass
+class Point:
+    x: float
+    y: float
+    x_percent: bool = False
+    y_percent: bool = False
+
+
+@dataclass
+class CameraCue(Cue):
+    """`!{@target}`: move the canvas camera. Empty `targets` means "the current focus"."""
+
+    targets: list[str] = field(default_factory=list)
+    point: Point | None = None
+    zoom: float | None = None
+    travel: float | None = None
+
+
+@dataclass
+class HighlightCue(Cue):
+    target: str
+    duration: float | None = None
+
+
+@dataclass
+class CanvasCue(Cue):
+    """A ```canvas fence: the scene of the canvas mode. Silent, like a code block."""
+
+    resolver: str = "flowchart"
+    lines: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -87,7 +126,7 @@ class InvalidTag(ValueError):
 def extract_cues(markdown: str) -> CueExtraction:
     result = CueExtraction(markdown="")
     out: list[str] = []
-    code: CodeCue | None = None
+    code: CodeCue | CanvasCue | None = None
 
     for line_no, raw in enumerate(markdown.splitlines(keepends=True), start=1):
         body = raw.splitlines()[0]
@@ -126,9 +165,13 @@ def extract_cues(markdown: str) -> CueExtraction:
     return result
 
 
-def _open_code(line: str, line_no: int) -> tuple[CodeCue, str]:
+def _open_code(line: str, line_no: int) -> tuple[CodeCue | CanvasCue, str]:
     fence = FENCE_RE.match(line)
     info = fence.group(2)
+    words = info.split()
+    if words and words[0] == "canvas":
+        resolver = words[1] if len(words) > 1 else "flowchart"
+        return CanvasCue(line_no=line_no, col=0, resolver=resolver), line
     hide = bool(HIDE_RE.search(info))
     tokens = HIDE_RE.sub(" ", info).split()
     if hide:
@@ -180,12 +223,22 @@ def _is_word(char: str) -> bool:
 
 def _parse_tag(match: re.Match[str], line_no: int, col: int) -> Cue:
     if match.group("image") is not None:
-        ref, duration = _split_duration(match.group("image"))
+        ref, duration, travel = _split_options(match.group("image"))
         if not ref:
             raise InvalidTag("empty image reference")
-        return ImageCue(line_no=line_no, col=col, ref=ref, duration=duration)
+        return ImageCue(line_no=line_no, col=col, ref=ref, duration=duration, travel=travel)
 
-    body, duration = _split_duration(match.group("brace"))
+    raw = match.group("brace").strip()
+    if raw.startswith("@"):
+        return _parse_camera(raw[1:], line_no, col)
+
+    body, duration = _split_duration(raw)
+
+    if body.startswith("*"):
+        target = body[1:].strip()
+        if not TARGET_RE.match(target):
+            raise InvalidTag("invalid highlight target")
+        return HighlightCue(line_no=line_no, col=col, target=target, duration=duration)
 
     if body == "clear":
         if duration is not None:
@@ -223,13 +276,90 @@ def _split_duration(body: str) -> tuple[str, float | None]:
     head, sep, tail = body.partition("|")
     if not sep:
         return head.strip(), None
+    return head.strip(), _parse_duration(tail.strip())
 
-    match = DURATION_RE.match(tail.strip())
+
+def _split_options(body: str) -> tuple[str, float | None, float | None]:
+    head, sep, tail = body.partition("|")
+    if not sep:
+        return head.strip(), None, None
+    duration = travel = None
+    tokens = tail.split()
+    if not tokens:
+        raise InvalidTag("empty options after '|'")
+    for token in tokens:
+        if token.startswith("~"):
+            travel = _parse_travel(token)
+        else:
+            duration = _parse_duration(token)
+    return head.strip(), duration, travel
+
+
+def _parse_duration(text: str) -> float:
+    match = DURATION_RE.match(text)
     if not match:
-        raise InvalidTag(f"invalid duration {tail.strip()!r} (use s or ms)")
+        raise InvalidTag(f"invalid duration {text!r} (use s or ms)")
     value = float(match.group(1))
     if match.group(2) == "ms":
         value /= 1000
     if value <= 0:
         raise InvalidTag("duration must be positive")
-    return head.strip(), value
+    return value
+
+
+def _parse_travel(text: str) -> float:
+    match = TRAVEL_RE.match(text)
+    if not match or (match.group(2) is None and float(match.group(1)) != 0):
+        raise InvalidTag(f"invalid travel {text!r} (use ~0, ~1.5s or ~800ms)")
+    value = float(match.group(1))
+    return value / 1000 if match.group(2) == "ms" else value
+
+
+def _parse_camera(body: str, line_no: int, col: int) -> CameraCue:
+    tokens = body.split()
+    if not tokens:
+        raise InvalidTag("empty camera target")
+    cue = CameraCue(line_no=line_no, col=col)
+    for token in tokens[1:]:
+        if token.startswith("~"):
+            cue.travel = _parse_travel(token)
+            continue
+        zoom = ZOOM_RE.match(token)
+        if zoom:
+            cue.zoom = float(zoom.group(1))
+            if cue.zoom <= 0:
+                raise InvalidTag("zoom must be positive")
+            continue
+        raise InvalidTag(f"unknown camera option {token!r}")
+
+    target = tokens[0]
+    coord = COORD_RE.match(target)
+    if coord:
+        cue.point = _point(coord)
+        return cue
+    path, sep, rest = target.partition(":")
+    if sep:
+        coord = COORD_RE.match(rest)
+        if not coord or not TARGET_RE.match(path):
+            raise InvalidTag("invalid camera point (use @area:x,y)")
+        cue.targets = [path]
+        cue.point = _point(coord)
+        return cue
+    names = [name.strip() for name in target.split(",")]
+    if not all(TARGET_RE.match(name) for name in names):
+        raise InvalidTag("invalid camera target")
+    if "all" in names and len(names) > 1:
+        raise InvalidTag("@all cannot be combined with other targets")
+    if cue.zoom is not None and len(names) > 1:
+        raise InvalidTag("zoom needs a single target")
+    cue.targets = names
+    return cue
+
+
+def _point(match: re.Match[str]) -> Point:
+    return Point(
+        float(match.group("x")),
+        float(match.group("y")),
+        bool(match.group("x_pct")),
+        bool(match.group("y_pct")),
+    )
