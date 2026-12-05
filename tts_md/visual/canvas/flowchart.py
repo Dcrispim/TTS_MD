@@ -205,7 +205,9 @@ def _build(graph: Graph, cards: dict[str, CardLayout], data: dict, ctx: ResolveC
         diagram.edges[key] = points + ([end] if end else [])
         if edge.label and "lp" in edge_data:
             lx, ly = flip(*(float(v) for v in edge_data["lp"].split(",")))
-            edge_elements.append(_edge_label(edge.label, lx, ly, ctx))
+            label = _edge_label(edge.label, lx, ly, ctx)
+            label.owner = f"{edge.source}->{edge.target}"
+            edge_elements.append(label)
     diagram.elements.extend(edge_elements)
 
     for obj in objects:
