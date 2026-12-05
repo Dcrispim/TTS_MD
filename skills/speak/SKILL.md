@@ -163,6 +163,68 @@ Rules that matter when invoking:
 Full syntax, timing rules and the `video:` config block: the "Modo `--video`"
 section of `~/projs/TTS_MD/README.md`.
 
+### Canvas mode (a ```` ```canvas ```` fence)
+
+Instead of swapping slides, the video navigates a camera over one fixed map
+(cards in nested areas, with arrows) built from a Mermaid flowchart subset.
+
+**Use canvas when the content is spatial or relational** — architecture (who
+talks to whom), flows and pipelines, concept maps, "pieces of the puzzle".
+Rule of thumb: *if you would draw arrows, it's canvas.* **Use slides** for
+sequential content without relations between the parts (a code walkthrough,
+commented screenshots, a linear summary). **Never canvas with fewer than ~4
+cards.**
+
+One ```` ```canvas ```` fence per document (it is silent). With it, the whole
+video lives in the canvas: loose `![[img]]` and code blocks become screen-sized
+frames in an automatic area `trilha` (images on the same line share a frame),
+and showing them is a camera cut.
+
+```text
+```canvas
+flowchart LR
+  subgraph front[Front-end]
+    web["`**Web app**
+    Calls the API with `fetch`.`"]
+  end
+  subgraph back[Back-end]
+    api["`**API Gateway**
+    Auth and **rate limit**.`"]
+    api@{ eyebrow: "V2 · GATEWAY", badge: manual }
+    db[(Postgres)]:::warning
+    login@{ img: "shots/login.png", label: "Login" }
+  end
+  web -->|HTTPS| api
+  api --> db
+```
+```
+
+- Card: first line of the label = title, the rest = body (only `` `chip` `` and
+  `**bold**`); `@{ eyebrow, badge, img, label }`; `:::neutral|info|success|warning|danger`.
+- `subgraph id[Title]` = an area (nestable), addressed by path (`back/dados`).
+- No positions: the layout is automatic (Graphviz).
+
+| Tag | Effect |
+|---|---|
+| `!{@api}` / `!{@back/dados}` | camera frames the card / area |
+| `!{@web,db}` / `!{@all}` | frame several / the whole world |
+| `!{@front:120,40}` / `!{@front:50%,25% x2}` | point in local units or %, optional zoom (1× = area fits) |
+| `!{@api ~2s}` / `!{@api ~0}` | force the travel time / hard cut |
+| `!{api@50%,30%}` / `!{front:120,40}` | pointer on a card / area |
+| `!{*api}` / `!{*api\|3s}` | highlight (others dimmed) |
+| `!{clear}` | back to `@all` (headings don't move the camera) |
+
+The camera *arrives* when the tagged word is spoken (travel 0.6–2 s by
+distance). Ids must exist: a tag that addresses nothing aborts `--video`
+before synthesis.
+
+**Mandatory authoring loop:** write the scene → run
+`tts-md doc.md --canvas-preview` → read the PNG (ids in magenta, numbered
+camera framings in blue) and the stdout (area tree, camera plan, errors) →
+fix → only then synthesize with `--video`. Needs Graphviz on the machine that
+renders; without it (or on an older server) the video falls back to slides
+with a warning — tell the user.
+
 ## Language index management (pronunciation overrides)
 
 `lang_index.yaml` controls which language (and optionally which spoken text)

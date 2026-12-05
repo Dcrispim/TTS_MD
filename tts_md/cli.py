@@ -570,15 +570,18 @@ def _run_video(
 @click.option(
     "--canvas-preview",
     "canvas_preview",
-    type=click.Choice(["cameras", "plain"]),
-    flag_value="cameras",
-    default=None,
+    is_flag=True,
     help=(
         "Canvas mode: render the whole world (output/<name>.canvas.png, or --output .png) "
         "with every id and the numbered camera framings, print the area tree and the "
-        "camera plan, and exit without synthesizing. =plain hides the framings. "
-        "Exits 1 when a tag addresses nothing."
+        "camera plan, and exit without synthesizing. Exits 1 when a tag addresses nothing."
     ),
+)
+@click.option(
+    "--canvas-plain",
+    "canvas_plain",
+    is_flag=True,
+    help="With --canvas-preview, leave the camera framings out of the image.",
 )
 @click.option(
     "--images",
@@ -617,7 +620,8 @@ def main(
     set_persona_id: str | None,
     persona_id: str | None,
     video: bool,
-    canvas_preview: str | None,
+    canvas_preview: bool,
+    canvas_plain: bool,
     images_dir: Path | None,
 ) -> None:
     """Convert Markdown to speech using modular parsers and offline TTS."""
@@ -683,7 +687,7 @@ def main(
         raise click.ClickException(
             "--images doesn't apply to --serve: the images come uploaded with each request."
         )
-    if images_dir is not None and not video and not host and canvas_preview is None:
+    if images_dir is not None and not video and not host and not canvas_preview:
         raise click.ClickException("--images only applies to --video or --host.")
 
     if serve:
@@ -736,7 +740,9 @@ def main(
         inline_text if inline_text is not None else input_file.read_text(encoding="utf-8")
     )
 
-    if canvas_preview is not None:
+    if canvas_plain and not canvas_preview:
+        raise click.ClickException("--canvas-plain only applies to --canvas-preview.")
+    if canvas_preview:
         if output is not None and output.suffix.lower() != ".png":
             raise click.ClickException("--canvas-preview writes a .png; --output must end in .png")
         cfg_path = config_path or AppConfig.default_path()
@@ -748,7 +754,7 @@ def main(
             base=images_dir or base,
             output=output or Path("output") / f"{stem}.canvas.png",
             cfg=video_cfg,
-            cameras=canvas_preview == "cameras",
+            cameras=not canvas_plain,
         )
         return
 

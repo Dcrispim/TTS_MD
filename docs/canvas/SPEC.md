@@ -21,8 +21,8 @@ Decisões tomadas na sessão de grill de 2026-12-05.
 - Com cerca ```` ```canvas ````: o documento **inteiro** vive no canvas; toda mudança visual é
   câmera. O corte de slide é uma viagem `~0`.
 - **Uma** cerca ```` ```canvas ```` por documento; duas geram erro antes da síntese.
-- A cerca é muda no áudio e entra na tela como o bloco de código hoje (`lead` antes da
-  primeira linha falada depois dela), já no enquadramento `@all`.
+- A cerca é muda no áudio. *(implementação)* O mundo fica na tela desde o início do vídeo,
+  em `@all`, onde quer que a cerca esteja (o documento inteiro vive no canvas).
 
 ## Cena
 
@@ -67,6 +67,10 @@ Slots internos fixos; largura fixa (`video.canvas.card_width`), altura cresce co
 - `![[x.png]]` = câmera vai ao quadro (padrão `~0`; `![[x.png|~1s]]` voa). Grupos lado a lado,
   `!{L3-4}` e `!{120,340}` em px da imagem continuam valendo.
 - Ids automáticos: nome do arquivo, `code1`, `code2`…
+- *(implementação)* Grupo = imagens na **mesma linha** do texto (não o `group_gap`, que
+  depende do áudio): a trilha precisa existir antes da síntese, para a prévia.
+- *(implementação)* Cada quadro ocupa **metade** do tamanho em px no mundo (960×540 em 1080p),
+  para não esmagar o diagrama no `@all`; enquadrado, o raster aparece 1:1.
 
 ## Endereçamento e tags
 
@@ -113,7 +117,8 @@ Slots internos fixos; largura fixa (`video.canvas.card_width`), altura cresce co
 - Layout: **Graphviz `dot -Tjson`** (clusters nativos, curvas das arestas). Só posiciona; o
   desenho é nosso. Tamanho dos cards medido antes e passado como fixo.
 - Prévia: `tts-md doc.md --canvas-preview` → `output/<nome>.canvas.png`, sem áudio. Mostra o
-  mundo em `@all` com os ids e os enquadramentos de câmera numerados (`=plain` desliga).
+  mundo em `@all` com os ids e os enquadramentos de câmera numerados (`--canvas-plain` desliga; *implementação:* uma flag à parte, porque um valor
+  opcional engoliria o arquivo em `--canvas-preview doc.md`).
   Stdout: árvore de áreas e tags que não resolvem; código ≠ 0 se houver erro. Os mesmos erros
   param o `--video` antes da síntese.
 - Testes: `pytest` (extra `dev`) só na lógica pura do canvas; testes de layout pulados sem
