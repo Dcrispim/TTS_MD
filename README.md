@@ -313,7 +313,7 @@ video:
 - Cores em `#rrggbb` ou `#rrggbbaa`. Caminhos relativos (`cover`, `pointer.image`) partem
   do diretório do arquivo de config (o real, se for symlink).
 - `fps` **não** é a precisão das trocas: o vídeo é VFR e cada troca cai na fronteira exata
-  (quantizada em ~0,04 s pelo ffmpeg); o `fps` só garante um quadro a cada `1/fps` s, para
+  (com precisão de ~1 ms); o `fps` só garante um quadro a cada `1/fps` s, para
   seek e preview.
 - `pointer.color` só vale para a seta embutida. Um `pointer.image` PNG/SVG mantém as cores
   dele, é escalado para `pointer.size` no maior lado, e o `hotspot` (em px da imagem
@@ -398,8 +398,7 @@ Contrato HTTP, para quem integra sem o cliente:
 
 ### Limitações conhecidas
 
-- As trocas de tela podem atrasar até ~0,04 s (arredondamento do ffmpeg). Ao extrair
-  quadros, `ffmpeg -ss T` antes do `-i` pode pegar o quadro seguinte perto de uma troca.
+- Ao extrair quadros, `ffmpeg -ss T` antes do `-i` pode pegar o quadro seguinte perto de uma troca.
 - A imagem/código sempre fica com pelo menos metade do quadro: legenda grande num quadro
   pequeno volta a sobrepor alguns pixels.
 - Uma mesma imagem repetida num grupo recebe o ponteiro na primeira ocorrência.
