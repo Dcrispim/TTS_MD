@@ -363,3 +363,49 @@ def _point(match: re.Match[str]) -> Point:
         bool(match.group("x_pct")),
         bool(match.group("y_pct")),
     )
+
+
+def downgrade_canvas(markdown: str) -> str:
+    """Rewrite a canvas document for a server without the canvas mode (slide fallback).
+
+    The ```canvas fence becomes a hidden block, `!{@...}` / `!{*...}` tags are dropped and the
+    `~travel` option of image tags is removed (old servers would reject it).
+    """
+    out: list[str] = []
+    in_fence = False
+    for raw in markdown.splitlines(keepends=True):
+        body = raw.rstrip("\r\n")
+        ending = raw[len(body):]
+        fence = FENCE_RE.match(body)
+        if fence and CodeBlockParser.FENCE_RE.match(body):
+            if not in_fence and fence.group(2).split()[:1] == ["canvas"]:
+                body = fence.group(1) + "text !hide"
+            in_fence = not in_fence
+            out.append(body + ending)
+            continue
+        if in_fence:
+            out.append(raw)
+            continue
+        out.append(_downgrade_line(body) + ending)
+    return "".join(out)
+
+
+def _downgrade_line(line: str) -> str:
+    result, pos = "", 0
+    for match in TAG_RE.finditer(line):
+        if match.group("code") is not None or match.group("open") is not None:
+            continue
+        brace = match.group("brace")
+        image = match.group("image")
+        if brace is not None and brace.strip()[:1] in ("@", "*"):
+            result += line[pos:match.start()].rstrip(" ") if line[match.end():match.end() + 1] in (
+                "", " ", ",", ".", ";", ":", "!", "?", ")") else line[pos:match.start()]
+            pos = match.end()
+            continue
+        if image is not None and "~" in image:
+            head, _, tail = image.partition("|")
+            options = [t for t in tail.split() if not t.startswith("~")]
+            new = f"![[{head}{'|' + ' '.join(options) if options else ''}]]"
+            result += line[pos:match.start()] + new
+            pos = match.end()
+    return result + line[pos:]

@@ -175,6 +175,14 @@ def _process_video(
     }
 
 
+def _canvas_ok(opts: ServeOptions) -> bool:
+    if not opts.video:
+        return False
+    from tts_md.visual.canvas import unavailable_reason
+
+    return unavailable_reason() is None
+
+
 def _make_handler(
     jobs: "queue.Queue[_Job]", opts: ServeOptions, video_cfg: VideoConfig
 ) -> type[BaseHTTPRequestHandler]:
@@ -186,7 +194,9 @@ def _make_handler(
 
         def do_GET(self) -> None:
             if self.path == "/health":
-                self._send_json(200, {"status": "ok", "video": opts.video})
+                self._send_json(
+                    200, {"status": "ok", "video": opts.video, "canvas": _canvas_ok(opts)}
+                )
             else:
                 self._send_json(404, {"error": "not found"})
 

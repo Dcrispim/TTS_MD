@@ -21,8 +21,9 @@ from tts_md.visual.render import FrameRenderer, pointer_to_frame
 from tts_md.visual.timeline import CodeView, ScreenState
 
 TRACK = "trilha"
-TRACK_GAP = 240.0
-FRAME_GAP = 160.0
+TRACK_GAP = 200.0
+FRAME_GAP = 80.0
+TRACK_SCALE = 0.5  # a frame takes half its pixel size in the world, next to ~360-unit cards
 
 
 @dataclass
@@ -139,7 +140,8 @@ class TrackRenderer:
         placements = self.renderer.layout(frame.images, "bottom")
         placement = next(p for p in placements if p.ref == cue.ref)
         px, py = pointer_to_frame(point, placement)
-        return frame.box[0] + px, frame.box[1] + py
+        scale = frame.box[2] / self.renderer.size[0]
+        return frame.box[0] + px * scale, frame.box[1] + py * scale
 
 
 def track_elements(track: Track, surface: str, border: str) -> tuple[list[Element], list[Anchor]]:

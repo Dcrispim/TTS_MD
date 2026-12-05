@@ -10,7 +10,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from tts_md.audio.ffmpeg import probe_duration
 from tts_md.models import VideoConfig
-from tts_md.visual.cues import CueExtraction, CueWarning, ImageCue
+from tts_md.visual.cues import CanvasCue, CueExtraction, CueWarning, ImageCue
 from tts_md.visual.render import ImageSource, render_video
 from tts_md.visual.timeline import ScreenState, build_timeline
 
@@ -141,7 +141,91 @@ def encode_upload(source: ImageSource, max_side: int) -> dict:
 
 
 def image_refs(extraction: CueExtraction) -> list[str]:
-    return list(dict.fromkeys(c.ref for c in extraction.cues if isinstance(c, ImageCue)))
+    refs = [c.ref for c in extraction.cues if isinstance(c, ImageCue)]
+    for cue in extraction.cues:
+        if isinstance(cue, CanvasCue):
+            from tts_md.visual.canvas import scene_image_refs
+
+            refs.extend(scene_image_refs(cue.lines, cue.resolver))
+    return list(dict.fromkeys(refs))
+
+
+def has_canvas(extraction: CueExtraction) -> bool:
+    return any(isinstance(c, CanvasCue) for c in extraction.cues)
+
+
+def canvas_fallback_warning(reason: str) -> str:
+    return (
+        f"canvas mode unavailable ({reason}); falling back to the slide mode: the "
+        "```canvas scene is not shown and the @/* camera tags are ignored"
+    )
+
+
+class CanvasError(ValueError):
+    """The scene or its tags are wrong: nothing should be synthesized."""
+
+
+def check_canvas_document(
+    extraction: CueExtraction, cfg: VideoConfig, images: dict[str, ImageSource]
+) -> tuple[bool, list[str]]:
+    """Pre-synthesis check. (canvas mode on?, warnings). Raises CanvasError on errors."""
+    if not has_canvas(extraction):
+        return False, []
+    from tts_md.visual.canvas import unavailable_reason
+
+    reason = unavailable_reason()
+    if reason is not None:
+        return False, [canvas_fallback_warning(reason)]
+    from tts_md.visual.canvas.preview import check_canvas
+
+    try:
+        check = check_canvas(extraction, cfg, images)
+    except ValueError as exc:
+        raise CanvasError(str(exc)) from exc
+    if check.errors:
+        listed = "\n".join(f"  {e}" for e in check.errors)
+        raise CanvasError(
+            f"{len(check.errors)} canvas tag(s) address nothing; nothing was synthesized:\n"
+            f"{listed}\n(run with --canvas-preview to see the ids)"
+        )
+    return True, check.warnings
+
+
+class _Canvas:
+    """World + fonts for one document in canvas mode (None when the mode is off)."""
+
+    def __init__(self, extraction: CueExtraction, cfg: VideoConfig, images) -> None:
+        from tts_md.visual.canvas.theme import default_fonts
+        from tts_md.visual.canvas.world import build_world
+
+        self.world, self.warnings = build_world(extraction, cfg, images)
+        self.fonts = default_fonts()
+
+    @classmethod
+    def maybe(cls, extraction, cfg, images) -> tuple[_Canvas | None, list[str]]:
+        if not has_canvas(extraction):
+            return None, []
+        from tts_md.visual.canvas import unavailable_reason
+
+        reason = unavailable_reason()
+        if reason is not None:
+            return None, [canvas_fallback_warning(reason)]
+        canvas = cls(extraction, cfg, images)
+        return canvas, canvas.warnings
+
+    def timeline(self, extraction, spans, cfg, total):
+        from tts_md.visual.canvas.timeline import build_canvas_timeline
+
+        lines = extraction.markdown.splitlines()
+        return build_canvas_timeline(extraction.cues, spans, lines, cfg, total, self.world)
+
+    def render(self, timeline, audio, output, cfg, work_dir, start=0.0, end=None):
+        from tts_md.visual.canvas.render import render_canvas_video
+
+        return render_canvas_video(
+            timeline, self.world, self.fonts, audio, output, cfg,
+            work_dir=work_dir, start=start, end=end,
+        )
 
 
 def format_warning(warning: CueWarning | str) -> str:
@@ -169,9 +253,18 @@ def render_document(
 ) -> list[str]:
     total = probe_duration(audio)
     lines = extraction.markdown.splitlines()
+    canvas, canvas_warnings = _Canvas.maybe(extraction, cfg, images)
+    warnings: list[str] = []
+    _merge(warnings, canvas_warnings)
+    if canvas is not None:
+        timeline = canvas.timeline(extraction, spans, cfg, total)
+        result = canvas.render(timeline, audio, output, cfg, work_dir)
+        _merge(warnings, timeline.warnings)
+        _merge(warnings, timeline.errors)
+        _merge(warnings, result.warnings)
+        return warnings
     timeline = build_timeline(extraction.cues, spans, lines, cfg, total)
     result = render_video(timeline.states, images, audio, output, cfg, work_dir=work_dir)
-    warnings: list[str] = []
     _merge(warnings, timeline.warnings)
     _merge(warnings, result.warnings)
     return warnings
@@ -210,12 +303,22 @@ class StreamVideo:
         self.cursor = 0.0
         self.render_warnings: list[str] = []
         self.last_has_visual = False
+        self.canvas, canvas_warnings = _Canvas.maybe(extraction, cfg, images)
+        _merge(self.render_warnings, canvas_warnings)
 
     def add(self, audio: Path, line_no: int, output: Path) -> Path:
         start = self.cursor
         end = start + probe_duration(audio)
         self.spans[line_no] = (start, end)
         self.cursor = end
+        if self.canvas is not None:
+            timeline = self.canvas.timeline(self.extraction, self.spans, self.cfg, end)
+            self.last_has_visual = True
+            result = self.canvas.render(
+                timeline, audio, output, self.cfg, self.work_dir, start=start, end=end
+            )
+            _merge(self.render_warnings, result.warnings)
+            return result.path
         timeline = build_timeline(self.extraction.cues, self.spans, self.lines, self.cfg, end)
         states = segment(timeline.states, start, end)
         self.last_has_visual = any(_has_visual(state) for state in states)
@@ -224,6 +327,12 @@ class StreamVideo:
         return result.path
 
     def warnings(self) -> list[str]:
+        if self.canvas is not None:
+            timeline = self.canvas.timeline(self.extraction, self.spans, self.cfg, self.cursor)
+            warnings: list[str] = []
+            _merge(warnings, timeline.warnings)
+            _merge(warnings, self.render_warnings)
+            return warnings
         timeline = build_timeline(
             self.extraction.cues, self.spans, self.lines, self.cfg, self.cursor
         )

@@ -11,6 +11,7 @@ from tts_md.visual.canvas.diagram import Anchor, BBox, Diagram, Element, Resolve
 from tts_md.visual.canvas.theme import Metrics, Palette, default_fonts, PALETTES
 from tts_md.visual.canvas.track import (
     TRACK_GAP,
+    TRACK_SCALE,
     Track,
     TrackFrame,
     TrackRenderer,
@@ -227,7 +228,8 @@ def build_world(
 
     size = tuple(cfg.size)
     origin = (0.0, diagram.height + TRACK_GAP)
-    track = build_track(extraction.cues, origin, size)
+    frame = (size[0] * TRACK_SCALE, size[1] * TRACK_SCALE)
+    track = build_track(extraction.cues, origin, frame)
     elements = list(diagram.elements)
     anchors = list(diagram.anchors.values())
     renderer = None
