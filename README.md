@@ -525,7 +525,7 @@ picotada palavra a palavra.
 ## Pipeline
 
 ```
-Markdown → Parsers → SpeechBlock IR → TTS Router → ffmpeg → áudio final
+Markdown → Obsidian (frontmatter/links/tags) → tags de vídeo → Parsers → SpeechBlock IR → TTS Router → ffmpeg → áudio final
 ```
 
 ## Parsers incluídos
@@ -539,6 +539,24 @@ Markdown → Parsers → SpeechBlock IR → TTS Router → ffmpeg → áudio fin
 - URLs
 - Headings, inline code e negrito
 - Emojis (removidos)
+
+### Notas do Obsidian
+
+Antes dos parsers, a sintaxe do Obsidian que não é para ser falada é limpa
+(`tts_md/obsidian.py`), sem mudar o número das linhas (cues do `--video` e `--stream`
+continuam batendo):
+
+| No arquivo | Falado |
+| --- | --- |
+| Frontmatter YAML (`---` na linha 1 até o próximo `---`/`...`) | nada |
+| `[[Nota]]`, `[[pasta/Nota#Seção]]` | "Nota" |
+| `[[Nota\|texto]]` | "texto" |
+| `#tag`, `#area/sub` no meio do texto | nada |
+
+- `![[img.png]]` não muda: é a tag de imagem do `--video`.
+- Não são tags: headings (`# Título`), `#123`, `C#`, `url/#frag`.
+- Código inline e blocos cercados ficam intactos.
+- Um `---` na linha 1 sem fechamento é lido normalmente.
 
 ## Configuração
 

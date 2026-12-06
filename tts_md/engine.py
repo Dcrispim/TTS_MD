@@ -9,6 +9,7 @@ from itertools import groupby
 from pathlib import Path
 
 from tts_md.models import AppConfig, SpeechBlock, StreamTrack
+from tts_md.obsidian import normalize_obsidian
 from tts_md.persona import apply_voice_overrides
 from tts_md.parsers import PARSERS
 from tts_md.parsers.codeblock import CodeBlockParser
@@ -93,7 +94,8 @@ class TTSEngine:
         default_lang: str | None = None,
         voice_overrides: dict[str, str] | None = None,
     ) -> list[SpeechBlock]:
-        self.last_cues = extract_cues(text)
+        # Frontmatter, [[links]] e #tags do Obsidian nao sao falados (linhas preservadas).
+        self.last_cues = extract_cues(normalize_obsidian(text))
         text = self.last_cues.markdown
         lang = default_lang or self.config.default_lang
         blocks: list[SpeechBlock] = []
