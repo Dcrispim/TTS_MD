@@ -266,6 +266,7 @@ class CanvasConfig:
     travel_squeeze: float = 0.3
     max_scale: float = 2.0
     max_card_lines: int = 12
+    safe_margin: float = 0.06  # fraction of the frame kept clear around a selected card
 
     @classmethod
     def from_dict(cls, data: Any) -> CanvasConfig:
@@ -288,6 +289,10 @@ class CanvasConfig:
         _check_positive("canvas.travel_squeeze", self.travel_squeeze)
         _check_positive("canvas.max_scale", self.max_scale)
         _check_positive_int("canvas.max_card_lines", self.max_card_lines)
+        if not 0 <= self.safe_margin < 0.5:
+            raise ValueError(
+                f"video.canvas.safe_margin must be in [0, 0.5), got {self.safe_margin!r}"
+            )
         if self.travel_min > self.travel_max:
             raise ValueError("video.canvas.travel_min must be <= travel_max")
 
