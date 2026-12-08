@@ -54,5 +54,15 @@ voices:
 #     max_lines: 2
 #     font_px: 36
 #     background: "#000000b0"
+#   canvas:                   # modo canvas (cerca ```canvas)
+#     card_width: 360         # largura dos cards, em unidades do mundo (1 = 1 px no zoom 1x)
+#     palette: light          # light | dark | {bg, surface, area, border, text, muted, accent,
+#                             #   chip_bg, edge, tones: {neutral|info|success|warning|danger: {fg, bg}}}
+#     motion_fps: 60          # quadros por segundo durante os movimentos da camera
+#     travel_min: 0.6         # duracao minima/maxima da viagem (s), escolhida pela distancia
+#     travel_max: 2.0
+#     travel_squeeze: 0.3     # sem tempo, comprime ate isto; abaixo, corta seco (com aviso)
+#     max_scale: 2.0          # zoom maximo ao enquadrar um card/area (tags com xN passam disso)
+#     max_card_lines: 12      # acima disso, aviso: o card fica ilegivel no enquadramento
 #   upload_max_side: 1280     # cliente --host: lado maximo das imagens enviadas ao --serve
 #   max_body_mb: 50           # tamanho maximo do corpo da requisicao no --serve

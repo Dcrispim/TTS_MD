@@ -117,7 +117,9 @@ def _require_video_deps() -> None:
         raise click.ClickException(str(exc)) from exc
 
 
-def _prepare_video(extraction: CueExtraction, base: Path, *, play: bool) -> dict:
+def _prepare_video(
+    extraction: CueExtraction, base: Path, *, play: bool, cfg: VideoConfig | None = None
+) -> dict:
     _require_video_deps()
     from tts_md.visual.video import FileSystemResolver, format_warning, image_refs
 
@@ -132,7 +134,52 @@ def _prepare_video(extraction: CueExtraction, base: Path, *, play: bool) -> dict
             f"synthesized:\n{listed}"
         )
     _echo_warnings([format_warning(w) for w in extraction.warnings])
+    if cfg is not None:
+        _check_canvas(extraction, cfg, resolution.images)
     return resolution.images
+
+
+def _check_canvas(extraction: CueExtraction, cfg: VideoConfig, images: dict) -> bool:
+    from tts_md.visual.video import CanvasError, check_canvas_document
+
+    try:
+        enabled, warnings = check_canvas_document(extraction, cfg, images)
+    except CanvasError as exc:
+        raise click.ClickException(str(exc)) from exc
+    except RuntimeError as exc:
+        raise click.ClickException(f"canvas: {exc}") from exc
+    _echo_warnings(warnings)
+    return enabled
+
+
+def _run_canvas_preview(
+    extraction: CueExtraction,
+    *,
+    base: Path,
+    output: Path,
+    cfg: VideoConfig,
+    cameras: bool,
+) -> None:
+    from tts_md.visual.canvas import unavailable_reason
+    from tts_md.visual.video import has_canvas
+
+    if not has_canvas(extraction):
+        raise click.ClickException("--canvas-preview needs a ```canvas fence in the Markdown.")
+    reason = unavailable_reason()
+    if reason is not None:
+        raise click.ClickException(f"--canvas-preview: {reason}")
+    images = _prepare_video(extraction, base, play=False)
+    from tts_md.visual.canvas.preview import check_canvas, render_preview, summary
+
+    try:
+        check = check_canvas(extraction, cfg, images)
+        render_preview(check, output, cameras=cameras)
+    except (ValueError, RuntimeError) as exc:
+        raise click.ClickException(f"canvas: {exc}") from exc
+    click.echo(summary(check))
+    click.echo(f"Preview: {output}")
+    if check.errors:
+        raise SystemExit(1)
 
 
 def _video_uploads(
@@ -521,6 +568,22 @@ def _run_video(
     ),
 )
 @click.option(
+    "--canvas-preview",
+    "canvas_preview",
+    is_flag=True,
+    help=(
+        "Canvas mode: render the whole world (output/<name>.canvas.png, or --output .png) "
+        "with every id and the numbered camera framings, print the area tree and the "
+        "camera plan, and exit without synthesizing. Exits 1 when a tag addresses nothing."
+    ),
+)
+@click.option(
+    "--canvas-plain",
+    "canvas_plain",
+    is_flag=True,
+    help="With --canvas-preview, leave the camera framings out of the image.",
+)
+@click.option(
     "--images",
     "images_dir",
     type=click.Path(exists=True, file_okay=False, path_type=Path),
@@ -557,6 +620,8 @@ def main(
     set_persona_id: str | None,
     persona_id: str | None,
     video: bool,
+    canvas_preview: bool,
+    canvas_plain: bool,
     images_dir: Path | None,
 ) -> None:
     """Convert Markdown to speech using modular parsers and offline TTS."""
@@ -622,7 +687,7 @@ def main(
         raise click.ClickException(
             "--images doesn't apply to --serve: the images come uploaded with each request."
         )
-    if images_dir is not None and not video and not host:
+    if images_dir is not None and not video and not host and not canvas_preview:
         raise click.ClickException("--images only applies to --video or --host.")
 
     if serve:
@@ -675,6 +740,24 @@ def main(
         inline_text if inline_text is not None else input_file.read_text(encoding="utf-8")
     )
 
+    if canvas_plain and not canvas_preview:
+        raise click.ClickException("--canvas-plain only applies to --canvas-preview.")
+    if canvas_preview:
+        if output is not None and output.suffix.lower() != ".png":
+            raise click.ClickException("--canvas-preview writes a .png; --output must end in .png")
+        cfg_path = config_path or AppConfig.default_path()
+        video_cfg = AppConfig.load(cfg_path).video if cfg_path.exists() else VideoConfig()
+        base = input_file.resolve().parent if input_file is not None else Path.cwd()
+        stem = _output_stem(input_file, inline_text)
+        _run_canvas_preview(
+            extract_cues(markdown),
+            base=images_dir or base,
+            output=output or Path("output") / f"{stem}.canvas.png",
+            cfg=video_cfg,
+            cameras=not canvas_plain,
+        )
+        return
+
     # Explicito (--persona) vence; senao olha o .tts-md.persona do diretorio
     # atual para o host:port de destino. Se cair no fallback local (--check),
     # a resolucao e' refeita mais abaixo para o alvo "local".
@@ -709,8 +792,21 @@ def main(
         else:
             remote_text, uploads = markdown, None
             extraction = extract_cues(markdown)
-            has_tags = extraction.markdown != markdown
+            from tts_md.visual.video import has_canvas
+
+            canvas_doc = has_canvas(extraction)
+            has_tags = extraction.markdown != markdown or canvas_doc
             server_video = health.get("video") is True
+            if canvas_doc and server_video and health.get("canvas") is not True:
+                from tts_md.visual.cues import downgrade_canvas
+
+                remote_text = downgrade_canvas(markdown)
+                click.echo(
+                    f"warning: server at {host}:{port} has no canvas mode; the video "
+                    "falls back to the slide mode (the ```canvas scene is hidden and "
+                    "the @/* tags were removed locally)",
+                    err=True,
+                )
             if has_tags and server_video:
                 base = input_file.resolve().parent if input_file is not None else Path.cwd()
                 uploads = _video_uploads(extraction, images_dir or base, config_path)
@@ -799,7 +895,9 @@ def main(
                 f"--video writes an .mp4, but --output is {output}. Use an .mp4 path."
             )
         base = input_file.resolve().parent if input_file is not None else Path.cwd()
-        video_images = _prepare_video(engine.last_cues, images_dir or base, play=play)
+        video_images = _prepare_video(
+            engine.last_cues, images_dir or base, play=play, cfg=config.video
+        )
 
     # Com --temp o audio e descartavel: sai num diretorio proprio sob o temp do
     # sistema, que o SO limpa sozinho, em vez de acumular em output/.
