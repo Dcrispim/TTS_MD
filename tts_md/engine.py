@@ -9,6 +9,7 @@ from itertools import groupby
 from pathlib import Path
 
 from tts_md.models import AppConfig, SpeechBlock, StreamTrack
+from tts_md.pauses import split_pauses
 from tts_md.persona import apply_voice_overrides
 from tts_md.parsers import PARSERS
 from tts_md.parsers.codeblock import CodeBlockParser
@@ -93,6 +94,7 @@ class TTSEngine:
         default_lang: str | None = None,
         voice_overrides: dict[str, str] | None = None,
     ) -> list[SpeechBlock]:
+        self._lang_index.reload_if_changed()
         self.last_cues = extract_cues(text)
         text = self.last_cues.markdown
         lang = default_lang or self.config.default_lang
@@ -131,10 +133,19 @@ class TTSEngine:
                 index += span
                 continue
 
-            parsed = self._parse_line(line, default_lang=lang)
-            # O indice de termos vale para toda linha, entao roda depois do
-            # parser que a venceu, sobre o texto que sobrou no idioma padrao.
-            parsed = self._lang_index.refine(parsed, default_lang=lang)
+            # {{pausa:N}} corta a linha antes dos parsers: cada trecho e' parseado
+            # sozinho e o silencio vai para o ultimo bloco antes do marcador.
+            parsed: list[SpeechBlock] = []
+            for segment, pause in split_pauses(line):
+                if segment.strip():
+                    piece = self._parse_line(segment, default_lang=lang)
+                    # O indice de termos vale para toda linha, entao roda depois do
+                    # parser que a venceu, sobre o texto que sobrou no idioma padrao.
+                    parsed.extend(self._lang_index.refine(piece, default_lang=lang))
+                if pause:
+                    target = parsed[-1] if parsed else (blocks[-1] if blocks else None)
+                    if target is not None:
+                        target.pause_after += pause
             for block in parsed:
                 block.line_no = line_no
             blocks.extend(parsed)
@@ -161,11 +172,12 @@ class TTSEngine:
     def _filter_blocks(blocks: list[SpeechBlock]) -> list[SpeechBlock]:
         filtered: list[SpeechBlock] = []
         for block in blocks:
-            if not block.speak:
-                continue
             text = block.text.strip()
             # Blocos so com pontuacao fonemizam para vazio e quebram o TTS.
-            if not SPEAKABLE_RE.search(text):
+            if not block.speak or not SPEAKABLE_RE.search(text):
+                # A pausa de um bloco descartado ("」" antes de {{pausa}}) nao se perde.
+                if block.pause_after and filtered:
+                    filtered[-1].pause_after += block.pause_after
                 continue
             filtered.append(
                 SpeechBlock(
@@ -219,8 +231,13 @@ class TTSEngine:
         index: int,
         *,
         speed: float = 1.0,
+        trailing_pause: bool = False,
     ) -> list[Path]:
-        """Sintetiza os blocos de uma unica linha do Markdown."""
+        """Sintetiza os blocos de uma unica linha do Markdown.
+
+        `trailing_pause`: mantem o silencio do ultimo bloco. No --stream quem separa
+        as linhas e' o player; na leitura de livros (reader) nao ha separacao.
+        """
         parts: list[Path] = []
         last = len(blocks) - 1
 
@@ -229,7 +246,7 @@ class TTSEngine:
             parts.append(self.router.synthesize(block, out_path, speed=speed))
 
             # Silencio no fim da faixa nao serve: quem pausa entre linhas e o player.
-            if block.pause_after > 0 and position != last:
+            if block.pause_after > 0 and (position != last or trailing_pause):
                 pause_path = tmp_dir / f"{index:04d}_{position:02d}_pause.wav"
                 self._create_silence(pause_path, block.pause_after)
                 parts.append(pause_path)
@@ -244,9 +261,12 @@ class TTSEngine:
         *,
         speed: float = 1.0,
         width: int = 3,
+        trailing_pause: bool = False,
     ) -> Path:
         """Sintetiza os blocos de uma linha do Markdown num unico WAV em work_tmp."""
-        parts = self._synthesize_group(group, work_tmp, index, speed=speed)
+        parts = self._synthesize_group(
+            group, work_tmp, index, speed=speed, trailing_pause=trailing_pause
+        )
         staged = work_tmp / f"line_{index:0{width}d}.wav"
         if len(parts) == 1:
             normalize_sample_rate(parts[0], staged, TARGET_SAMPLE_RATE)

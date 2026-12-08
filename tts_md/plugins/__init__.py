@@ -6,7 +6,8 @@ novels traduzidas por fas - mora num plugin isolado em `tts_md/plugins/<pacote>/
 e nao contamina o resto.
 
 Nada roda sozinho: os plugins sao escolhidos explicitamente na leitura,
-`tts-md --book X --plugins novel-dialogue[,outro]`, e aplicados nessa ordem.
+`tts-md --book X --plugins novel-dialogue[,outro]`. Rodam por `order` (texto antes de
+marcacao), e na ordem pedida quando empatam.
 `tts-md --list-plugins` lista os disponiveis (o biblio usa isso para a selecao).
 
 Contrato: cada bloco (uma linha do Markdown = um paragrafo) entra em `handle()` e
@@ -23,6 +24,10 @@ class BlockPlugin:
 
     slug: str = ""
     description: str = ""
+    # Ordem de execucao: quem reescreve o texto (ex.: novel-dialogue, 10) roda antes de
+    # quem insere marcacoes como {{pausa}} (ex.: respiros, 90), seja qual for a ordem
+    # pedida em --plugins; empate segue a ordem pedida.
+    order: int = 50
 
     def prepare(self, markdown: str) -> None:
         """Contexto do livro inteiro, antes dos blocos. Padrao: nada."""
@@ -34,8 +39,9 @@ class BlockPlugin:
 def registry() -> dict[str, type[BlockPlugin]]:
     # Import tardio: os plugins so carregam quando a CLI de fato le um livro.
     from tts_md.plugins.novel_dialogue import NovelDialoguePlugin
+    from tts_md.plugins.respiros import RespirosPlugin
 
-    return {cls.slug: cls for cls in (NovelDialoguePlugin,)}
+    return {cls.slug: cls for cls in (NovelDialoguePlugin, RespirosPlugin)}
 
 
 def parse_slugs(values: tuple[str, ...] | list[str]) -> list[str]:
@@ -56,7 +62,8 @@ def load(slugs: list[str]) -> list[BlockPlugin]:
         raise ValueError(
             f"unknown plugin(s): {', '.join(unknown)}; available: {', '.join(sorted(available))}"
         )
-    return [available[slug]() for slug in slugs]
+    requested = [available[slug] for slug in slugs]
+    return [cls() for cls in sorted(requested, key=lambda cls: cls.order)]
 
 
 def apply(plugins: list[BlockPlugin], markdown: str) -> tuple[str, dict[str, int]]:

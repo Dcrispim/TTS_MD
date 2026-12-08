@@ -313,8 +313,10 @@ class _Prefetcher(threading.Thread):
                 if self.halt.is_set():
                     return
                 n = i + 1
+                # Pausa no fim do paragrafo vale: entre blocos o reader nao poe silencio.
                 path = self.engine.synthesize_line(
-                    self.groups[i], self.work, n, speed=self.speed, width=self.width
+                    self.groups[i], self.work, n, speed=self.speed, width=self.width,
+                    trailing_pause=True,
                 )
                 if not self.keep_temp:
                     # Pedacos por bloco ja estao dentro do WAV da linha.

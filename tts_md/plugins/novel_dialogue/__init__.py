@@ -15,6 +15,7 @@ from tts_md.plugins.novel_dialogue.dialogue import _attribute_dash, _attribute_t
 
 class NovelDialoguePlugin(BlockPlugin):
     slug = "novel-dialogue"
+    order = 10  # reescreve o texto: antes dos plugins de marcacao (respiros)
     description = "falas de light novels: '「...」 (Gazelle)' vira '...」 disse Gazelle'"
 
     def __init__(self) -> None:

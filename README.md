@@ -169,6 +169,18 @@ tts-md --list-plugins                                       # slug<TAB>descriç�
   "– fala – Nome." sem verbo. Verbos sorteados de listas por um hash do parágrafo
   (sempre o mesmo para o mesmo trecho); falas que já têm verbo não mudam.
 
+- **`respiros`**: 1 s de silêncio depois de reticências (`...` ou `…`); se a fala fecha logo
+  depois (`nada...」`), a pausa entra depois do fechamento. Reticências que abrem o
+  parágrafo não ganham pausa.
+
+Os plugins rodam por `order`: os que reescrevem o texto (`novel-dialogue`) antes dos que
+inserem marcações (`respiros`), seja qual for a ordem em `--plugins`.
+
+**Marcador de pausa** (vale em qualquer Markdown, não só em livros): `{{pausa:1.5}}` vira
+1,5 s de silêncio naquele ponto (máx. 10 s). A linha é cortada no marcador antes dos
+parsers. Na leitura de livros a pausa no fim do parágrafo também vale; no `--stream`
+quem separa as linhas é o player. É o que plugins de texto usam para pedir silêncio.
+
 Novo plugin: crie `tts_md/plugins/<pacote>/__init__.py` com uma subclasse de
 `BlockPlugin` (`slug`, `description`, `handle(bloco) -> texto`; `prepare(md)` se precisar
 do livro inteiro) e registre-a em `registry()` de `tts_md/plugins/__init__.py`.
