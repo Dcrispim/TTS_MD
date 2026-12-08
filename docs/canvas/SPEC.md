@@ -96,6 +96,10 @@ Slots internos fixos; largura fixa (`video.canvas.card_width`), altura cresce co
 
 - A câmera **chega na âncora**: começa em `âncora − viagem`. O `lead` não se aplica à câmera.
 - Viagem pela distância (estilo `d3.interpolateZoom`, easing cúbico), limitada a 0,6–2,0 s.
+- Área segura: o card selecionado (alvo da câmera ou destaque) fica a pelo menos `safe_margin`
+  (fração da tela, 0,06) de cada borda; a câmera só desliza, nunca muda o zoom. Destaque num card
+  fora da área segura gera um movimento até ele. Eixo em que o card é maior que a área segura
+  (zoom `xN` proposital) não é ajustado.
 - Um movimento nunca começa antes do anterior terminar; sem tempo, comprime até 0,3 s; abaixo
   disso corta seco, com aviso.
 - Canvas e primeira tag na mesma linha: a viagem usa o tempo do `lead` disponível.

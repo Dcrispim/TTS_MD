@@ -6,7 +6,9 @@ Rules (docs/canvas/SPEC.md):
 - a move never starts before the previous one ends; without room it is squeezed down to
   `travel_squeeze`, below that it cuts (with a warning);
 - `!{clear}` goes back to `@all`; headings do not touch the camera;
-- images and visible code blocks send the camera to their frame in the track (cut by default).
+- images and visible code blocks send the camera to their frame in the track (cut by default);
+- a selected card (camera target or highlight) stays `safe_margin` away from every edge: the
+  camera pans (never zooms) until it does.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ import math
 from dataclasses import dataclass, field
 
 from tts_md.models import VideoConfig
-from tts_md.visual.canvas.camera import Move, View, natural_travel
+from tts_md.visual.canvas.camera import Move, View, keep_inside, natural_travel
 from tts_md.visual.canvas.diagram import Anchor
 from tts_md.visual.canvas.world import AddressError, World
 from tts_md.visual.cues import (
@@ -171,6 +173,8 @@ def build_canvas_timeline(
                 continue
             for note in notes:
                 warn(cue, note)
+            if new_focus.kind == "card":
+                target = keep_inside(target, new_focus.bbox, world.aspect, canvas.safe_margin)
             focus, travel = new_focus, cue.travel
             label = "@" + ",".join(cue.targets) if cue.targets else "@point"
         elif isinstance(cue, ClearCue):
@@ -196,7 +200,13 @@ def build_canvas_timeline(
             end = event.anchor + cue.duration if cue.duration is not None else INF
             highlight = HighlightMark(event.time, end, anchor)
             timeline.highlights.append(highlight)
-            continue
+            if anchor.kind != "card":
+                continue
+            # A highlighted card off (or too close to) the edge: slide the camera in.
+            target = keep_inside(view, anchor.bbox, world.aspect, canvas.safe_margin)
+            if _same(view, target):
+                continue
+            label = "*" + cue.target
         elif isinstance(cue, PointerCue):
             try:
                 x, y = _pointer_target(world, cue, focus)
