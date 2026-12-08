@@ -393,7 +393,7 @@ video:
 - Cores em `#rrggbb` ou `#rrggbbaa`. Caminhos relativos (`cover`, `pointer.image`) partem
   do diretório do arquivo de config (o real, se for symlink).
 - `fps` **não** é a precisão das trocas: o vídeo é VFR e cada troca cai na fronteira exata
-  (quantizada em ~0,04 s pelo ffmpeg); o `fps` só garante um quadro a cada `1/fps` s, para
+  (com precisão de ~1 ms); o `fps` só garante um quadro a cada `1/fps` s, para
   seek e preview.
 - `pointer.color` só vale para a seta embutida. Um `pointer.image` PNG/SVG mantém as cores
   dele, é escalado para `pointer.size` no maior lado, e o `hotspot` (em px da imagem
@@ -478,12 +478,124 @@ Contrato HTTP, para quem integra sem o cliente:
 
 ### Limitações conhecidas
 
-- As trocas de tela podem atrasar até ~0,04 s (arredondamento do ffmpeg). Ao extrair
-  quadros, `ffmpeg -ss T` antes do `-i` pode pegar o quadro seguinte perto de uma troca.
+- Ao extrair quadros, `ffmpeg -ss T` antes do `-i` pode pegar o quadro seguinte perto de uma troca.
 - A imagem/código sempre fica com pelo menos metade do quadro: legenda grande num quadro
   pequeno volta a sobrepor alguns pixels.
 - Uma mesma imagem repetida num grupo recebe o ponteiro na primeira ocorrência.
 - Uma palavra única mais larga que o quadro, na última linha da legenda, vira só `…`.
+
+## Modo canvas
+
+Em vez de trocar telas, o vídeo navega com uma **câmera** por um mundo fixo: cards em áreas
+aninhadas, ligados por setas, montados a partir de um subconjunto do flowchart do Mermaid.
+A especificação completa (e o porquê de cada decisão) está em
+[`docs/canvas/SPEC.md`](docs/canvas/SPEC.md); o exemplo é
+[`examples/canvas.md`](examples/canvas.md).
+
+```bash
+tts-md examples/canvas.md --canvas-preview   # → output/canvas.canvas.png + resumo; sem áudio
+tts-md examples/canvas.md --video            # → output/canvas.mp4
+```
+
+Requisitos além dos do `--video`: o `resvg-py` (já no extra `[video]`) e o **Graphviz**
+(`dot`) na máquina que renderiza. Sem eles, o vídeo cai para o modo slide, com aviso.
+
+### A cena
+
+Uma cerca ```` ```canvas ```` por documento (duas são erro). Ela é muda, e com ela o
+documento **inteiro** vive no canvas: o vídeo começa em `@all` (o mundo todo).
+
+````markdown
+```canvas
+flowchart LR
+  subgraph front[Front-end]
+    web["`**Web app**
+    Chama a API com `fetch`.`"]
+  end
+  subgraph back[Back-end]
+    api["`**API Gateway**
+    Autentica e aplica **rate limit**.`"]
+    api@{ eyebrow: "V2 · GATEWAY", badge: manual }
+    db[(Postgres)]:::warning
+    login@{ img: "telas/login.png", label: "Login" }
+  end
+  web -->|HTTPS| api
+  api --> db
+```
+````
+
+- `flowchart LR|TB|RL|BT` dá a direção; o layout é sempre automático (sem posições).
+- `subgraph id[Título] ... end` é uma **área** (aninhável). O caminho de uma área ou card é
+  o dos ids (`back/dados/db`).
+- Card: a primeira linha do rótulo é o título; o resto é o corpo, só com `` `chip` `` e
+  `**negrito**`. `@{ eyebrow, badge, img, label }` completa; `badge` infere o tom
+  (`manual` → laranja, `automático` → verde). `:::neutral|info|success|warning|danger` pinta
+  a borda (ou o badge).
+- Setas: `-->`, `---`, `-.->`, `==>`, `-->|rótulo|`, `-- rótulo -->`, cadeias e `&`. Seta para
+  um `subgraph` aponta para a área.
+- O que não é suportado (`style`, `classDef`, `click`, `direction` dentro de subgraph...) vira
+  aviso e é ignorado.
+
+### Tags de câmera
+
+| Tag | Efeito |
+| --- | --- |
+| `!{@api}` / `!{@back/dados}` | Enquadra o card / a área |
+| `!{@web,db}` / `!{@all}` | Enquadra vários / o mundo inteiro |
+| `!{@front:120,40}` | Ponto em unidades locais da área (a partir do canto superior esquerdo) |
+| `!{@front:50%,25% x2}` | Ponto em % da área, com zoom (1× = a área cabe inteira) |
+| `!{@1000,500}` | Ponto relativo ao foco atual (o último alvo da câmera) |
+| `!{@api ~2s}` / `!{@api ~0}` | Força o tempo da viagem / corte seco |
+| `!{api@50%,30%}` / `!{front:120,40}` | Ponteiro num card / numa área |
+| `!{*api}` / `!{*api\|3s}` | Destaque: borda de acento e o resto esmaecido |
+| `!{clear}` | Volta para `@all` |
+
+- A câmera **chega na âncora**: o movimento termina quando a palavra é dita. A viagem dura
+  de `travel_min` a `travel_max` conforme a distância, num voo suave (afasta, desliza,
+  aproxima). Um movimento nunca começa antes do anterior terminar; sem tempo, comprime até
+  `travel_squeeze` e, abaixo disso, corta seco com aviso.
+- Enquadrar um card ou área não passa de `max_scale` (2×); um `xN` explícito passa.
+- Heading não mexe na câmera. Coordenada sem área com o foco em `@all` gera aviso.
+- Tag que não endereça nada (id inexistente ou ambíguo) **aborta antes da síntese**, com
+  sugestão do id mais próximo.
+
+### Trilha automática
+
+Imagens soltas (`![[...]]`) e blocos de código visíveis viram quadros do tamanho da tela numa
+área `trilha`, abaixo do diagrama, na ordem do texto. Imagens na **mesma linha** dividem um
+quadro (o grupo do modo slide). Mostrar um quadro é um corte de câmera (`![[x.png|~1s]]`
+voa até ele); `!{L3-4}` e o ponteiro em px da imagem funcionam como no modo slide. Os ids dos
+quadros são o nome do arquivo (`antes`) ou `code1`, `code2`...
+
+### Prévia (`--canvas-preview`)
+
+Não sintetiza nada: desenha o mundo inteiro com o caminho de cada área/card em magenta e os
+enquadramentos de câmera numerados em azul (`--canvas-plain` esconde estes), e
+imprime a árvore de áreas, o plano de câmera (com a escala de cada enquadramento) e os
+erros/avisos. Sai com código 1 se alguma tag não endereçar nada. `--output` aceita um `.png`.
+
+### Configuração (`video.canvas:`)
+
+```yaml
+video:
+  canvas:
+    card_width: 360
+    palette: light        # light | dark | mapa com as cores (veja config.example.yaml)
+    motion_fps: 60
+    travel_min: 0.6
+    travel_max: 2.0
+    travel_squeeze: 0.3
+    max_scale: 2.0
+    max_card_lines: 12
+```
+
+### Servidor e cliente
+
+- `GET /health` ganha `"canvas": true|false` (vídeo ligado **e** Graphviz/resvg presentes).
+- O cliente envia também as imagens dos cards (`img:`). Com um servidor sem canvas (antigo
+  ou sem Graphviz), o cliente esconde a cena (vira bloco `!hide`), remove as tags `@`/`*` e o
+  `~` das imagens, e avisa: o vídeo sai no modo slide.
+- `--stream --video` funciona: cada segmento continua a câmera de onde o anterior parou.
 
 ## Personas
 

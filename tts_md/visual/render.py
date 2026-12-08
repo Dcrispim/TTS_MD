@@ -24,6 +24,7 @@ GAP_RATIO = 0.02
 CAPTION_WIDTH = 0.9
 CAPTION_MARGIN = 0.04
 CAPTION_PAD = 0.4
+CONCAT_RATE = 1000
 ARROW_SHAPE = (
     (0.0, 0.0), (0.0, 0.78), (0.2, 0.6), (0.34, 0.94),
     (0.46, 0.89), (0.32, 0.56), (0.58, 0.56),
@@ -499,9 +500,15 @@ def assemble_mp4(
     with tempfile.TemporaryDirectory(prefix="tts-md-concat-") as tmp:
         concat_list = Path(tmp) / "frames.txt"
         with concat_list.open("w", encoding="utf-8") as f:
+            # Each PNG is read by the image2 demuxer, whose default 25 fps would round every
+            # timestamp to 0.04 s (and drop camera-move frames); 1000 keeps ms precision.
+            f.write("ffconcat version 1.0\n")
             for frame in entries:
                 escaped = str(frame.path.resolve()).replace("'", "'\\''")
-                f.write(f"file '{escaped}'\nduration {frame.duration:.6f}\n")
+                f.write(
+                    f"file '{escaped}'\noption framerate {CONCAT_RATE}\n"
+                    f"duration {frame.duration:.6f}\n"
+                )
         result = subprocess.run(
             [
                 ffmpeg, "-y", "-v", "error",

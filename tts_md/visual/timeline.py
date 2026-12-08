@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 
 from tts_md.models import VideoConfig
 from tts_md.visual.cues import (
+    CanvasCue,
     ClearCue,
     CodeCue,
     Cue,
@@ -177,7 +178,7 @@ def _default_chars_per_line(cfg: VideoConfig) -> int:
 def _code_lines(cues: list[Cue]) -> set[int]:
     inside: set[int] = set()
     for cue in cues:
-        if isinstance(cue, CodeCue):
+        if isinstance(cue, (CodeCue, CanvasCue)):
             inside.update(range(cue.line_no + 1, cue.line_no + len(cue.lines) + 2))
     return inside
 

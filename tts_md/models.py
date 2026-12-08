@@ -257,6 +257,42 @@ class CaptionsConfig:
 
 
 @dataclass
+class CanvasConfig:
+    card_width: float = 360.0
+    palette: Any = "light"  # light | dark | {bg, surface, ..., tones: {...}}
+    motion_fps: float = 60.0
+    travel_min: float = 0.6
+    travel_max: float = 2.0
+    travel_squeeze: float = 0.3
+    max_scale: float = 2.0
+    max_card_lines: int = 12
+
+    @classmethod
+    def from_dict(cls, data: Any) -> CanvasConfig:
+        data = _mapping("video.canvas", data)
+        d = cls()
+        unknown = set(data) - set(cls.__dataclass_fields__)
+        if unknown:
+            raise ValueError(f"video.canvas: unknown keys {sorted(unknown)}")
+        return cls(**{name: data.get(name, getattr(d, name)) for name in cls.__dataclass_fields__})
+
+    def validate(self) -> None:
+        _check_positive("canvas.card_width", self.card_width)
+        if not (isinstance(self.palette, dict) or self.palette in ("light", "dark")):
+            raise ValueError(
+                f"video.canvas.palette must be light, dark or a mapping, got {self.palette!r}"
+            )
+        _check_positive("canvas.motion_fps", self.motion_fps)
+        _check_positive("canvas.travel_min", self.travel_min)
+        _check_positive("canvas.travel_max", self.travel_max)
+        _check_positive("canvas.travel_squeeze", self.travel_squeeze)
+        _check_positive("canvas.max_scale", self.max_scale)
+        _check_positive_int("canvas.max_card_lines", self.max_card_lines)
+        if self.travel_min > self.travel_max:
+            raise ValueError("video.canvas.travel_min must be <= travel_max")
+
+
+@dataclass
 class VideoConfig:
     size: tuple[int, int] = (1920, 1080)
     fps: float = 2
@@ -268,6 +304,7 @@ class VideoConfig:
     pointer: PointerConfig = field(default_factory=PointerConfig)
     code: CodeConfig = field(default_factory=CodeConfig)
     captions: CaptionsConfig = field(default_factory=CaptionsConfig)
+    canvas: CanvasConfig = field(default_factory=CanvasConfig)
     upload_max_side: int = 1280
     max_body_mb: float = 50
 
@@ -287,6 +324,7 @@ class VideoConfig:
             pointer=PointerConfig.from_dict(data.get("pointer"), base_dir),
             code=CodeConfig.from_dict(data.get("code")),
             captions=CaptionsConfig.from_dict(data.get("captions")),
+            canvas=CanvasConfig.from_dict(data.get("canvas")),
             upload_max_side=data.get("upload_max_side", d.upload_max_side),
             max_body_mb=data.get("max_body_mb", d.max_body_mb),
         )
@@ -302,6 +340,7 @@ class VideoConfig:
         self.pointer.validate()
         self.code.validate()
         self.captions.validate()
+        self.canvas.validate()
         _check_positive_int("upload_max_side", self.upload_max_side)
         _check_positive("max_body_mb", self.max_body_mb)
 
