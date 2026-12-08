@@ -64,5 +64,7 @@ voices:
 #     travel_squeeze: 0.3     # sem tempo, comprime ate isto; abaixo, corta seco (com aviso)
 #     max_scale: 2.0          # zoom maximo ao enquadrar um card/area (tags com xN passam disso)
 #     max_card_lines: 12      # acima disso, aviso: o card fica ilegivel no enquadramento
+#     safe_margin: 0.06       # folga minima (fracao da tela, cada borda) entre o card
+#                             #   selecionado e a borda; a camera desliza ate respeitar
 #   upload_max_side: 1280     # cliente --host: lado maximo das imagens enviadas ao --serve
 #   max_body_mb: 50           # tamanho maximo do corpo da requisicao no --serve

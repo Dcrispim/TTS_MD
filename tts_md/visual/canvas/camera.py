@@ -44,6 +44,31 @@ def fit(box: BBox, aspect: float, margin: float = 1.12, pad: float = 40.0,
     return View(x + w / 2, y + h / 2, width)
 
 
+def keep_inside(view: View, box: BBox, aspect: float, margin: float) -> View:
+    """Pan `view` the least needed so `box` sits inside the safe area: the screen minus
+    `margin` (fraction of the frame width/height) on every side. Zoom never changes; on an
+    axis where the box is bigger than the safe area (a deliberate xN zoom) that axis stays."""
+    if margin <= 0:
+        return view
+    vx, vy, vw, vh = view.box(aspect)
+    x, y, w, h = box
+
+    def shift(lo: float, size: float, start: float, span: float) -> float:
+        safe_lo, safe_hi = start + span * margin, start + span * (1 - margin)
+        if size > safe_hi - safe_lo:
+            return 0.0
+        if lo < safe_lo:
+            return lo - safe_lo
+        if lo + size > safe_hi:
+            return lo + size - safe_hi
+        return 0.0
+
+    dx, dy = shift(x, w, vx, vw), shift(y, h, vy, vh)
+    if dx == 0.0 and dy == 0.0:
+        return view
+    return View(view.cx + dx, view.cy + dy, view.w)
+
+
 def ease(t: float) -> float:
     """Cubic ease-in-out."""
     t = min(max(t, 0.0), 1.0)

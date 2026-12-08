@@ -142,3 +142,53 @@ def test_boundaries_cover_moves():
     points = tl.boundaries()
     assert points[0] == 0 and points[-1] == 10
     assert tl.moves[0].start in points
+
+
+def _inside_safe_area(view, box, aspect, margin):
+    vx, vy, vw, vh = view.box(aspect)
+    x, y, w, h = box
+    eps = 1e-6
+    return (
+        x >= vx + vw * margin - eps and x + w <= vx + vw * (1 - margin) + eps
+        and y >= vy + vh * margin - eps and y + h <= vy + vh * (1 - margin) + eps
+    )
+
+
+def test_point_on_card_edge_pans_card_into_safe_area():
+    # centering on the card's corner would leave it half off screen
+    tl, world = build("a !{@api:100%,100% x1}\n", {1: (0.0, 4.0)})
+    view = tl.view_at(4.0)
+    api = world.anchor("api").bbox
+    assert _inside_safe_area(view, api, world.aspect, VideoConfig().canvas.safe_margin)
+    plain = world.view_for(extract_cues("!{@api:100%,100% x1}").cues[0], world.world_anchor,
+                           world.overview())[0]
+    assert view.w == pytest.approx(plain.w)  # pans, never zooms
+
+
+def test_safe_margin_zero_keeps_the_raw_view():
+    tl, world = build("a !{@api:100%,100% x1}\n", {1: (0.0, 4.0)}, safe_margin=0.0)
+    view = tl.view_at(4.0)
+    api = world.anchor("api").bbox
+    assert view.cx == pytest.approx(api[0] + api[2])
+
+
+def test_zoomed_past_the_card_does_not_pan():
+    # x4 on the card: it is bigger than the screen on purpose
+    tl, world = build("a !{@api:100%,100% x4}\n", {1: (0.0, 4.0)})
+    api = world.anchor("api").bbox
+    assert tl.view_at(4.0).cx == pytest.approx(api[0] + api[2])
+
+
+def test_highlight_off_screen_slides_camera_in():
+    tl, world = build("a !{@web}\nb !{*api}\n", {1: (0.0, 4.0), 2: (4.0, 8.0)})
+    assert len(tl.moves) == 2
+    before, after = tl.moves[0].target, tl.view_at(8.0)
+    assert after.w == pytest.approx(before.w)
+    margin = VideoConfig().canvas.safe_margin
+    assert _inside_safe_area(after, world.anchor("api").bbox, world.aspect, margin)
+    assert tl.highlights[0].anchor.id == "api"
+
+
+def test_highlight_already_on_screen_does_not_move():
+    tl, _ = build("a !{@api}\nb !{*api}\n", {1: (0.0, 4.0), 2: (4.0, 8.0)})
+    assert len(tl.moves) == 1

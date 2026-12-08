@@ -507,7 +507,13 @@ video:
     travel_squeeze: 0.3
     max_scale: 2.0
     max_card_lines: 12
+    safe_margin: 0.06     # folga do card selecionado até cada borda (fração da tela)
 ```
+
+Card selecionado (alvo da câmera ou destaque `!{*card}`) nunca encosta na borda: se ficaria
+a menos de `safe_margin` dela, a câmera desliza (sem mudar o zoom) até ele caber na área segura.
+Um destaque num card fora da tela também traz a câmera até ele. Com zoom `xN` maior que o
+card, esse eixo fica como está.
 
 ### Servidor e cliente
 
