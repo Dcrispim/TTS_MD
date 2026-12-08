@@ -30,3 +30,6 @@ output/
 *.flac
 *.m4a
 *.m3u
+
+# Indice local do /search (RAG)
+.code_rag/
