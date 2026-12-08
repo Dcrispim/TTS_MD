@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import re
+import sys
 
-from tts_md.lang_index import Term, load_index
+import yaml
+
+from tts_md.lang_index import DEFAULT_INDEX_PATH, Term, load_index
 from tts_md.models import SpeechBlock
 from tts_md.parsers.base import Parser
 
@@ -19,7 +22,26 @@ class LangIndexParser(Parser):
     WORD_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
 
     def __init__(self, index: dict[str, Term] | None = None):
-        self.index = load_index() if index is None else index
+        self._watch = index is None
+        self._mtime: float | None = None
+        self.index = index if index is not None else {}
+        self.reload_if_changed()
+
+    def reload_if_changed(self) -> None:
+        """Rele o lang_index.yaml se ele mudou (um --serve fica de pe por horas)."""
+        if not self._watch:
+            return
+        try:
+            mtime = DEFAULT_INDEX_PATH.stat().st_mtime
+        except OSError:
+            mtime = None
+        if mtime != self._mtime or not self.index:
+            try:
+                self.index = load_index()
+            except (OSError, yaml.YAMLError) as exc:
+                print(f"[tts-md] keeping the previous lang_index: {exc}", file=sys.stderr)
+                return
+            self._mtime = mtime
 
     def lookup(self, word: str) -> Term | None:
         return self.index.get(word.lower())
