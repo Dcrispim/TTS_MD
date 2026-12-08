@@ -22,9 +22,15 @@ Android:
   lang: pt
   text: ândróid
 Atlassian: en
+Brave:
+  lang: pt
+  text: brêiv
 CI:
   lang: pt
   text: cê í
+COSMIC:
+  lang: pt
+  text: cózmic
 Cypress:
   lang: pt
   text: sáiprés
@@ -61,6 +67,9 @@ JDK:
 Jest:
   lang: pt
   text: djérst
+Limine:
+  lang: pt
+  text: limíne
 MCP:
   lang: pt
   text: eme cê pê
@@ -79,9 +88,15 @@ OCR:
 PR:
   lang: en
   text: pull request
+PTE:
+  lang: pt
+  text: pê tê é
 PostHog:
   lang: pt
   text: pôst róg
+RAM:
+  lang: pt
+  text: rém
 README:
   lang: pt
   text: rídmi
@@ -143,6 +158,9 @@ blockedAt:
 blockedMessage:
   lang: pt
   text: blóqued méssidj
+boot:
+  lang: pt
+  text: búti
 branch:
   lang: pt
   text: brantch
@@ -167,6 +185,15 @@ cache:
 caching:
   lang: pt
   text: quéchin
+canvas:
+  lang: pt
+  text: quénvas
+card:
+  lang: pt
+  text: cárd
+cards:
+  lang: pt
+  text: cárds
 catalog:
   lang: pt
   text: cátalog
@@ -198,6 +225,9 @@ core:
 createInput:
   lang: pt
   text: criêit ínput
+cuda:
+  lang: pt
+  text: cuda
 dedupe:
   lang: pt
   text: didúpe
@@ -225,6 +255,9 @@ development:
 dict:
   lang: pt
   text: dícti
+driver:
+  lang: pt
+  text: dráiver
 drizzle:
   lang: pt
   text: drízou
@@ -255,6 +288,9 @@ gap:
 gateway:
   lang: pt
   text: guêituei
+graphviz:
+  lang: pt
+  text: gráf-víz
 grpc:
   lang: pt
   text: gê érre pê cê
@@ -295,6 +331,12 @@ issue: en
 job:
   lang: pt
   text: djób
+kernel:
+  lang: pt
+  text: kêrnel
+layout:
+  lang: pt
+  text: lêiaut
 leader:
   lang: pt
   text: líder
@@ -316,9 +358,18 @@ lockfile:
 log:
   lang: pt
   text: lóg
+markdown:
+  lang: pt
+  text: márkdáun
+memtest:
+  lang: pt
+  text: mém-test
 merge:
   lang: pt
   text: mérdj
+mermaid:
+  lang: pt
+  text: mêrmeid
 message:
   lang: pt
   text: méssidj
@@ -342,12 +393,24 @@ npm:
 nullable:
   lang: pt
   text: nálabol
+nvidia:
+  lang: pt
+  text: envídia
+oops:
+  lang: pt
+  text: ups
 origin:
   lang: pt
   text: óridjin
 overrides:
   lang: pt
   text: ôuverráids
+overwatch:
+  lang: pt
+  text: ôverüatch
+parser:
+  lang: pt
+  text: párser
 payload:
   lang: pt
   text: pêilôud
@@ -381,12 +444,21 @@ pnpm:
 preview:
   lang: pt
   text: prívíu
+prime:
+  lang: pt
+  text: práime
 product:
   lang: pt
   text: pródact
 radix:
   lang: pt
   text: rádiks
+reboot:
+  lang: pt
+  text: ributi
+reset:
+  lang: pt
+  text: rizét
 role:
   lang: pt
   text: rôul
@@ -420,18 +492,33 @@ smoke:
 snapshots:
   lang: pt
   text: esnépchóts
+subgraph:
+  lang: pt
+  text: sab-gréf
 sudo:
   lang: pt
   text: súdo
+svg:
+  lang: pt
+  text: esse vê gê
 swagger:
   lang: pt
   text: suáguer
+tag:
+  lang: pt
+  text: tég
+tags:
+  lang: pt
+  text: tégues
 ticket:
   lang: pt
   text: tíquet
 tier:
   lang: pt
   text: tíer
+tjoffset:
+  lang: pt
+  text: tê jota ófsset
 tracking:
   lang: pt
   text: tráquin
@@ -450,9 +537,12 @@ ui:
 undefined:
   lang: pt
   text: andifáind
+undervolt:
+  lang: pt
+  text: ânder-vólt
 upscale:
   lang: pt
-  text: ápsquêil
+  text: âpsquêil
 user:
   lang: pt
   text: iúzer
@@ -460,7 +550,13 @@ usuário: pt
 uuid:
   lang: pt
   text: u u ai dê
+virtualcam:
+  lang: pt
+  text: virtual quém
 wake word: en
+watchdog:
+  lang: pt
+  text: uótchdóg
 window:
   lang: pt
   text: uíndou
